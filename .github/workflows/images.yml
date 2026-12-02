@@ -1,0 +1,59 @@
+name: images
+
+# CI du dépôt kraken : tests des scripts, puis publication des images de base sur GHCR.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest -q --junitxml=reports/junit.xml
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-report-kraken
+          path: reports/
+
+  base-images:
+    needs: scripts
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        type: [python, dbt, notebook]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Nom d'image en minuscules
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/kraken-${{ matrix.type }}" >> "$GITHUB_ENV"
+      # Sans contexte : la base doit se construire seule (docker build - < Dockerfile.base).
+      - uses: docker/build-push-action@v7
+        with:
+          file: images/${{ matrix.type }}/Dockerfile.base
+          push: ${{ github.ref == 'refs/heads/main' }}
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=${{ matrix.type }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.type }}
