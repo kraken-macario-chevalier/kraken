@@ -50,7 +50,13 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: "**/requirements*.txt"
+          # requirements.txt est optionnel pour dbt et notebook : on ajoute des fichiers toujours présents
+          # pour que le cache pip ait de quoi calculer sa clé.
+          cache-dependency-path: |
+            **/requirements*.txt
+            dbt_project.yml
+            main.ipynb
+            .github/workflows/ci.yml
       - name: Dépendances du job
         run: |
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
