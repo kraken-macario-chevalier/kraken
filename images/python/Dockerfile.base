@@ -1,0 +1,20 @@
+# Image de base publiée sur GHCR : ghcr.io/kraken-macario-chevalier/kraken-python
+# Un dépôt de job peut se contenter de « FROM ghcr.io/kraken-macario-chevalier/kraken-python » :
+# les instructions ONBUILD s'exécutent alors au build du job, avec son dépôt comme contexte.
+# Elle se construit seule, sans contexte : docker build -t kraken-python - < images/python/Dockerfile.base
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH=/opt/venv/bin:$PATH \
+    OUTPUT_DIR=output
+RUN useradd --create-home --uid 1000 app \
+    && python -m venv /opt/venv
+WORKDIR /app
+
+ONBUILD COPY requirements.txt /tmp/requirements.txt
+ONBUILD RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm /tmp/requirements.txt
+ONBUILD COPY --chown=app:app . .
+ONBUILD RUN mkdir -p output && chown app:app output
+ONBUILD USER app
+
+CMD ["python", "-m", "app.main"]

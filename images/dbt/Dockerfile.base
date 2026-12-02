@@ -1,0 +1,19 @@
+# Image de base : ghcr.io/kraken-macario-chevalier/kraken-dbt (dbt + adapter DuckDB).
+# Un job peut se contenter de « FROM ghcr.io/kraken-macario-chevalier/kraken-dbt ».
+# Se construit sans contexte : docker build -t kraken-dbt - < images/dbt/Dockerfile.base
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH=/opt/venv/bin:$PATH \
+    DBT_PROFILES_DIR=/app
+RUN useradd --create-home --uid 1000 app \
+    && mkdir -p /app && chown app:app /app \
+    && python -m venv /opt/venv \
+    && /opt/venv/bin/pip install --no-cache-dir dbt-duckdb==1.9.4
+WORKDIR /app
+
+ONBUILD COPY --chown=app:app . .
+ONBUILD RUN if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt; fi
+ONBUILD USER app
+
+CMD ["dbt", "build"]

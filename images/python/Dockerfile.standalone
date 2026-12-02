@@ -1,0 +1,21 @@
+# Image d'un job python sans Dockerfile : la CI construit ce fichier avec le dépôt du job comme contexte.
+# Étape 1 : installer les dépendances dans un venv (pip et son cache restent dans cette étape).
+FROM python:3.12-slim AS deps
+COPY requirements.txt /tmp/requirements.txt
+RUN python -m venv /opt/venv \
+    && /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+
+# Étape 2 : image finale, seulement le venv et le code du job.
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH=/opt/venv/bin:$PATH \
+    OUTPUT_DIR=output
+RUN useradd --create-home --uid 1000 app
+WORKDIR /app
+COPY --from=deps /opt/venv /opt/venv
+# Le .dockerignore (écrit par la CI s'il manque) exclut tests, .git, caches et venv local.
+COPY --chown=app:app . .
+RUN mkdir -p output && chown app:app output
+USER app
+CMD ["python", "-m", "app.main"]
