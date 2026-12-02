@@ -30,7 +30,10 @@ jobs:
           python-version: "3.12"
       - name: Détection du type
         id: detect
-        run: echo "type=$(python3 kraken/scripts/detect.py job)" >> "$GITHUB_OUTPUT"
+        # Affectation d'abord : si detect.py échoue (0 ou 2 types), le step échoue avec son message.
+        run: |
+          TYPE=$(python3 kraken/scripts/detect.py job)
+          echo "type=$TYPE" >> "$GITHUB_OUTPUT"
       - name: Validation du manifeste (gate bloquant)
         run: |
           if [ ! -f job/kraken.yml ]; then echo "Pas de kraken.yml : pas de déploiement"; exit 0; fi
@@ -57,8 +60,13 @@ jobs:
             dbt_project.yml
             main.ipynb
             .github/workflows/ci.yml
-      - name: Dépendances du job
+      - name: Outils Kraken, puis dépendances du job (ses versions épinglées gagnent)
         run: |
+          case "$TYPE" in
+            python) pip install -q ruff==0.14.3 pytest==8.4.2 ;;
+            dbt) pip install -q dbt-duckdb==1.9.4 sqlfluff==3.4.2 ;;
+            notebook) pip install -q nbqa==1.9.1 ruff==0.14.3 papermill==2.6.0 ipykernel==6.30.1 ;;
+          esac
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
           if [ -f requirements-dev.txt ]; then pip install -r requirements-dev.txt; fi
           mkdir -p reports
@@ -66,17 +74,18 @@ jobs:
       # --- python : ruff + pytest (rapport JUnit) ---
       - name: Lint python (ruff)
         if: env.TYPE == 'python'
-        run: pip install -q ruff==0.14.3 && ruff check .
+        run: ruff check .
       - name: Tests python (pytest)
         if: env.TYPE == 'python'
-        run: pip install -q pytest==8.4.2 && pytest -q --junitxml=reports/junit.xml
+        run: pytest -q --junitxml=reports/junit.xml
 
       # --- dbt : sqlfluff + dbt build (DuckDB) ---
       - name: Lint dbt (sqlfluff)
         if: env.TYPE == 'dbt'
+        # On lint les dossiers déclarés dans dbt_project.yml (model-paths), pas « models » en dur.
         run: |
-          pip install -q dbt-duckdb==1.9.4 sqlfluff==3.4.2
-          sqlfluff lint models --dialect duckdb --templater jinja
+          PATHS=$(python3 -c "import yaml; print(' '.join(yaml.safe_load(open('dbt_project.yml')).get('model-paths', ['models'])))")
+          sqlfluff lint $PATHS --dialect duckdb --templater jinja
       - name: Tests dbt (dbt build = run + test)
         if: env.TYPE == 'dbt'
         env:
@@ -84,14 +93,14 @@ jobs:
         run: |
           dbt deps || true
           dbt build
-          cp target/run_results.json target/manifest.json reports/
+      - name: Artefacts dbt (même en cas d'échec)
+        if: always() && env.TYPE == 'dbt'
+        run: cp target/run_results.json target/manifest.json reports/ 2>/dev/null || true
 
       # --- notebook : nbqa ruff + exécution papermill ---
       - name: Lint notebook (nbqa ruff)
         if: env.TYPE == 'notebook'
-        run: |
-          pip install -q nbqa==1.9.1 ruff==0.14.3 papermill==2.6.0 ipykernel==6.30.1
-          nbqa ruff main.ipynb
+        run: nbqa ruff main.ipynb
       - name: Tests notebook (papermill, smoke run)
         if: env.TYPE == 'notebook'
         run: papermill main.ipynb reports/main.executed.ipynb -k python3
@@ -125,11 +134,17 @@ jobs:
           if [ -f job/Dockerfile ]; then
             # Sujet : le Dockerfile d'un job part de l'image de base Kraken de son type.
             BASE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/kraken-${TYPE}"
-            FROM_LINE=$(grep -m1 -iE '^[[:space:]]*FROM[[:space:]]' job/Dockerfile | awk '{print tolower($2)}')
+            # Première image du premier FROM, en ignorant les options (--platform=…).
+            FROM_LINE=$(grep -m1 -iE '^[[:space:]]*FROM[[:space:]]' job/Dockerfile | awk '{for (i = 2; i <= NF; i++) if ($i !~ /^--/) { print tolower($i); exit }}')
             case "$FROM_LINE" in
               "$BASE"|"$BASE":*|"$BASE"@*) ;;
               *) echo "kraken: le Dockerfile doit commencer par FROM ${BASE} (trouvé : ${FROM_LINE:-aucun FROM})"; exit 1 ;;
             esac
+            # Sujet : exécution non-root. Le dernier USER du Dockerfile ne doit pas repasser en root.
+            LAST_USER=$(grep -iE '^[[:space:]]*USER[[:space:]]' job/Dockerfile | tail -1 | awk '{print $2}' | cut -d: -f1)
+            if [ "$LAST_USER" = "root" ] || [ "$LAST_USER" = "0" ]; then
+              echo "kraken: le Dockerfile repasse en root (USER $LAST_USER) : l'image doit s'exécuter en non-root"; exit 1
+            fi
             echo "DOCKERFILE=job/Dockerfile" >> "$GITHUB_ENV"
           else
             echo "DOCKERFILE=kraken/images/${TYPE}/Dockerfile.standalone" >> "$GITHUB_ENV"
@@ -139,7 +154,9 @@ jobs:
             printf '%s\n' .git .github tests .venv '**/__pycache__' .pytest_cache .ruff_cache reports target output requirements-dev.txt > job/.dockerignore
           fi
       - uses: docker/setup-buildx-action@v4
+      # Connexion seulement sur main : sur une PR on construit sans pousser, pas besoin du droit d'écriture.
       - uses: docker/login-action@v4
+        if: github.ref == 'refs/heads/main'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -153,6 +170,9 @@ jobs:
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          # Image simple (pas d'index avec attestation) : Docker Desktop sur Mac ARM la tire et l'émule.
+          provenance: false
+          sbom: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

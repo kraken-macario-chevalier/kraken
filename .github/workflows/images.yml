@@ -55,5 +55,7 @@ jobs:
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          provenance: false
+          sbom: false
           cache-from: type=gha,scope=${{ matrix.type }}
           cache-to: type=gha,mode=max,scope=${{ matrix.type }}
