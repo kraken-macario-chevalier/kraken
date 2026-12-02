@@ -4,7 +4,9 @@
   "title": "Manifeste kraken.yml d'un dépôt de job",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schedule"],
+  "required": [
+    "schedule"
+  ],
   "properties": {
     "schedule": {
       "description": "Cron à 5 champs ou preset Airflow (@daily…)",
@@ -15,27 +17,26 @@
       "description": "Nouvelles tentatives en cas d'échec",
       "type": "integer",
       "minimum": 0,
-      "maximum": 10,
       "default": 0
     },
     "retry_delay_minutes": {
       "description": "Délai entre deux tentatives",
       "type": "integer",
       "minimum": 1,
-      "maximum": 1440,
       "default": 5
     },
     "timeout_minutes": {
       "description": "Durée maximale d'une exécution (execution_timeout)",
       "type": "integer",
       "minimum": 1,
-      "maximum": 1440,
       "default": 60
     },
     "env": {
       "description": "Variables d'environnement NON secrètes du conteneur",
       "type": "object",
-      "additionalProperties": {"type": "string"},
+      "additionalProperties": {
+        "type": "string"
+      },
       "default": {}
     }
   }

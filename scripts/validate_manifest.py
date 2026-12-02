@@ -11,6 +11,8 @@ from pathlib import Path
 import yaml
 from jsonschema import Draft202012Validator
 
+from render_dag import _check_schedule
+
 DEFAULT_SCHEMA = Path(__file__).resolve().parents[1] / "schema" / "kraken.schema.json"
 
 
@@ -22,7 +24,15 @@ def validate(manifest_path: Path, schema_path: Path = DEFAULT_SCHEMA) -> list[st
         return [f"YAML illisible : {err}"]
     validator = Draft202012Validator(schema)
     errors = sorted(validator.iter_errors(manifest), key=lambda e: list(e.path))
-    return [f"{'.'.join(map(str, e.path)) or '(racine)'} : {e.message}" for e in errors]
+    messages = [f"{'.'.join(map(str, e.path)) or '(racine)'} : {e.message}" for e in errors]
+    # Le schéma ne vérifie que la forme du cron : on contrôle aussi les valeurs (minute 0-59…)
+    # dès la PR, avec la même fonction que render_dag, pour ne rien découvrir au déploiement.
+    if not messages and isinstance(manifest, dict):
+        try:
+            _check_schedule(manifest["schedule"])
+        except ValueError as err:
+            messages.append(f"schedule : {err}")
+    return messages
 
 
 def main() -> None:

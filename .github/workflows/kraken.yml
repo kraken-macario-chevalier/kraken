@@ -123,6 +123,13 @@ jobs:
         run: |
           echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
           if [ -f job/Dockerfile ]; then
+            # Sujet : le Dockerfile d'un job part de l'image de base Kraken de son type.
+            BASE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/kraken-${TYPE}"
+            FROM_LINE=$(grep -m1 -iE '^[[:space:]]*FROM[[:space:]]' job/Dockerfile | awk '{print tolower($2)}')
+            case "$FROM_LINE" in
+              "$BASE"|"$BASE":*|"$BASE"@*) ;;
+              *) echo "kraken: le Dockerfile doit commencer par FROM ${BASE} (trouvé : ${FROM_LINE:-aucun FROM})"; exit 1 ;;
+            esac
             echo "DOCKERFILE=job/Dockerfile" >> "$GITHUB_ENV"
           else
             echo "DOCKERFILE=kraken/images/${TYPE}/Dockerfile.standalone" >> "$GITHUB_ENV"

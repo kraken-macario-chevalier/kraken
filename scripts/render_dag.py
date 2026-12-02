@@ -33,22 +33,24 @@ with DAG(
 PRESETS = {"@once", "@hourly", "@daily", "@weekly", "@monthly", "@yearly"}
 # Une valeur par champ : minute, heure, jour du mois, mois, jour de la semaine.
 CRON_BOUNDS = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 7)]
-CRON_TOKEN = re.compile(r"^(\*|[0-9]+(-[0-9]+)?)(/[0-9]+)?$")
+CRON_TOKEN = re.compile(r"(\*|[0-9]+(-[0-9]+)?)(/[1-9][0-9]*)?")
 DAG_ID = re.compile(r"^[A-Za-z0-9_.-]+$")
 IMAGE = re.compile(r"^[a-z0-9.-]+(/[a-z0-9._-]+)+:[A-Za-z0-9._-]+$")
 COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
-# Bornes raisonnables pour un job planifié : au plus 24 h de timeout, 10 retries.
+# Bornes du sujet (page « Manifeste ») : retries >= 0, délais > 0, pas de maximum.
 LIMITS = {
-    "retries": (0, 10),
-    "retry_delay_minutes": (1, 1440),
-    "timeout_minutes": (1, 1440),
+    "retries": 0,
+    "retry_delay_minutes": 1,
+    "timeout_minutes": 1,
 }
 
 
 def _check_cron_field(token: str, low: int, high: int, value: str) -> None:
-    match = CRON_TOKEN.match(token)
-    if not match:
+    if not CRON_TOKEN.fullmatch(token):
         raise ValueError(f"schedule invalide : {value!r} (champ {token!r})")
+    bounds = re.match(r"([0-9]+)-([0-9]+)", token)
+    if bounds and int(bounds.group(1)) > int(bounds.group(2)):
+        raise ValueError(f"schedule invalide : {value!r} (plage inversée {token!r})")
     numbers = [int(n) for n in re.findall(r"[0-9]+", token)]
     if any(n < low or n > high for n in numbers):
         raise ValueError(f"schedule invalide : {value!r} (valeur hors de {low}-{high})")
@@ -72,11 +74,11 @@ def _check_schedule(value: object) -> str:
 
 def _check_int(manifest: dict, key: str, default: int) -> int:
     value = manifest.get(key, default)
-    low, high = LIMITS[key]
+    low = LIMITS[key]
     if isinstance(value, bool) or not isinstance(value, int):
-        raise ValueError(f"{key} doit être un entier entre {low} et {high}")
-    if value < low or value > high:
-        raise ValueError(f"{key} doit être un entier entre {low} et {high} (reçu {value})")
+        raise ValueError(f"{key} doit être un entier >= {low}")
+    if value < low:
+        raise ValueError(f"{key} doit être un entier >= {low} (reçu {value})")
     return value
 
 

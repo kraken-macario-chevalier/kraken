@@ -43,3 +43,17 @@ def test_dag_reprend_le_manifeste():
     assert f"commit:{SHA}" in code
     assert "'SOURCE_URL': 'data/stations.csv'" in code
     compile(code, "dag.py", "exec")
+
+
+def test_cron_hors_bornes_refuse_des_la_pr(tmp_path):
+    errors = validate(write(tmp_path, 'schedule: "99 6 * * *"\n'))
+    assert errors and "schedule" in errors[0]
+
+
+def test_pas_de_maximum_hors_sujet(tmp_path):
+    manifest = 'schedule: "0 6 * * *"\nretries: 50\ntimeout_minutes: 5000\n'
+    assert validate(write(tmp_path, manifest)) == []
+
+
+def test_delai_nul_refuse(tmp_path):
+    assert validate(write(tmp_path, 'schedule: "@daily"\nretry_delay_minutes: 0\n'))
