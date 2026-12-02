@@ -30,7 +30,11 @@ jobs:
           python-version: "3.12"
       - name: Détection du type
         id: detect
-        run: echo "type=$(python3 kraken/scripts/detect.py job)" >> "$GITHUB_OUTPUT"
+        # On lance detect.py sur sa propre ligne : s'il trouve 0 ou 2 types,
+        # l'étape échoue ici et affiche son message.
+        run: |
+          TYPE=$(python3 kraken/scripts/detect.py job)
+          echo "type=$TYPE" >> "$GITHUB_OUTPUT"
       - name: Validation du manifeste (gate bloquant)
         run: |
           if [ ! -f job/kraken.yml ]; then echo "Pas de kraken.yml : pas de déploiement"; exit 0; fi
