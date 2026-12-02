@@ -8,13 +8,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH=/opt/venv/bin:$PATH \
     OUTPUT_DIR=output
 RUN useradd --create-home --uid 1000 app \
-    && python -m venv /opt/venv
+    && python -m venv /opt/venv \
+    && mkdir -p /app \
+    && chown -R app:app /opt/venv /app
 WORKDIR /app
+# Non-root dès l'image de base : les ONBUILD ci-dessous s'exécutent aussi en tant que app.
+USER app
 
-ONBUILD COPY requirements.txt /tmp/requirements.txt
-ONBUILD RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm /tmp/requirements.txt
+# Dépendances d'abord (couche en cache tant que requirements.txt ne change pas), puis le code.
+ONBUILD COPY --chown=app:app requirements.txt /tmp/requirements.txt
+ONBUILD RUN pip install --no-cache-dir -r /tmp/requirements.txt
 ONBUILD COPY --chown=app:app . .
-ONBUILD RUN mkdir -p output && chown app:app output
-ONBUILD USER app
+ONBUILD RUN mkdir -p output
 
 CMD ["python", "-m", "app.main"]

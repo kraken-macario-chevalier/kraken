@@ -7,13 +7,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH=/opt/venv/bin:$PATH \
     DBT_PROFILES_DIR=/app
 RUN useradd --create-home --uid 1000 app \
-    && mkdir -p /app && chown app:app /app \
+    && mkdir -p /app \
     && python -m venv /opt/venv \
-    && /opt/venv/bin/pip install --no-cache-dir dbt-duckdb==1.9.4
+    && /opt/venv/bin/pip install --no-cache-dir dbt-duckdb==1.9.4 \
+    && chown -R app:app /opt/venv /app
 WORKDIR /app
+# Non-root dès l'image de base : les ONBUILD ci-dessous s'exécutent aussi en tant que app.
+USER app
 
 ONBUILD COPY --chown=app:app . .
 ONBUILD RUN if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt; fi
-ONBUILD USER app
 
 CMD ["dbt", "build"]

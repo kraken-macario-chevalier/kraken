@@ -7,13 +7,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH=/opt/venv/bin:$PATH \
     OUTPUT_DIR=output
 RUN useradd --create-home --uid 1000 app \
+    && mkdir -p /app \
     && python -m venv /opt/venv \
-    && /opt/venv/bin/pip install --no-cache-dir papermill==2.6.0 ipykernel==6.30.1
+    && /opt/venv/bin/pip install --no-cache-dir papermill==2.6.0 ipykernel==6.30.1 \
+    && chown -R app:app /opt/venv /app
 WORKDIR /app
+# Non-root dès l'image de base : les ONBUILD ci-dessous s'exécutent aussi en tant que app.
+USER app
 
 ONBUILD COPY --chown=app:app . .
 ONBUILD RUN if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt; fi \
-    && mkdir -p output && chown app:app output
-ONBUILD USER app
+    && mkdir -p output
 
 CMD ["papermill", "main.ipynb", "output/main.executed.ipynb", "-k", "python3"]
