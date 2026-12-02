@@ -11,7 +11,11 @@ from pathlib import Path
 import yaml
 from jsonschema import Draft202012Validator
 
-from render_dag import _check_schedule
+from render_dag import render
+
+# Image et commit factices : seule la validation du manifeste nous intéresse ici.
+FAKE_SHA = "0" * 40
+FAKE_IMAGE = f"ghcr.io/kraken/validation:{FAKE_SHA}"
 
 DEFAULT_SCHEMA = Path(__file__).resolve().parents[1] / "schema" / "kraken.schema.json"
 
@@ -25,13 +29,13 @@ def validate(manifest_path: Path, schema_path: Path = DEFAULT_SCHEMA) -> list[st
     validator = Draft202012Validator(schema)
     errors = sorted(validator.iter_errors(manifest), key=lambda e: list(e.path))
     messages = [f"{'.'.join(map(str, e.path)) or '(racine)'} : {e.message}" for e in errors]
-    # Le schéma ne vérifie que la forme du cron : on contrôle aussi les valeurs (minute 0-59…)
-    # dès la PR, avec la même fonction que render_dag, pour ne rien découvrir au déploiement.
-    if not messages and isinstance(manifest, dict):
+    # Le schéma ne voit que la forme : on applique aussi les règles exactes du déploiement
+    # (valeurs du cron, entiers Python, env chaîne → chaîne) dès la PR, avec render_dag.
+    if not messages:
         try:
-            _check_schedule(manifest["schedule"])
+            render(manifest, "validation", FAKE_IMAGE, FAKE_SHA)
         except ValueError as err:
-            messages.append(f"schedule : {err}")
+            messages.append(str(err))
     return messages
 
 

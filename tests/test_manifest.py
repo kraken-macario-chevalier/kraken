@@ -57,3 +57,11 @@ def test_pas_de_maximum_hors_sujet(tmp_path):
 
 def test_delai_nul_refuse(tmp_path):
     assert validate(write(tmp_path, 'schedule: "@daily"\nretry_delay_minutes: 0\n'))
+
+
+def test_entier_flottant_refuse_comme_au_deploiement(tmp_path):
+    assert validate(write(tmp_path, 'schedule: "@daily"\nretries: 2.0\n'))
+
+
+def test_cle_env_non_chaine_refusee(tmp_path):
+    assert validate(write(tmp_path, 'schedule: "@daily"\nenv:\n  1: "x"\n'))
