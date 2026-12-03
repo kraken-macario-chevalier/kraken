@@ -153,6 +153,8 @@ jobs:
           if [ ! -f job/.dockerignore ]; then
             printf '%s\n' .git .github tests .venv '**/__pycache__' .pytest_cache .ruff_cache reports target output requirements-dev.txt > job/.dockerignore
           fi
+      # QEMU : construire aussi l'image arm64 (voir platforms ci-dessous).
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v4
       # Connexion seulement sur main : sur une PR on construit sans pousser, pas besoin du droit d'écriture.
       - uses: docker/login-action@v4
@@ -166,6 +168,9 @@ jobs:
           context: job
           file: ${{ env.DOCKERFILE }}
           push: ${{ github.ref == 'refs/heads/main' }}
+          # Notebook : image arm64 en plus, car le noyau Jupyter ne démarre pas sous émulation
+          # (Airflow sur Mac ARM). Les autres types restent en amd64 seul pour garder un pipeline < 3 min.
+          platforms: ${{ env.TYPE == 'notebook' && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
           tags: ${{ env.IMAGE }}:${{ github.sha }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}

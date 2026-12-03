@@ -35,6 +35,7 @@ jobs:
         type: [python, dbt, notebook]
     steps:
       - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         if: github.ref == 'refs/heads/main'
@@ -49,6 +50,8 @@ jobs:
         with:
           file: images/${{ matrix.type }}/Dockerfile.base
           push: ${{ github.ref == 'refs/heads/main' }}
+          # Images de base en amd64 et arm64 : un job peut partir de FROM kraken-<type> sur les deux.
+          platforms: linux/amd64,linux/arm64
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ github.sha }}
